@@ -47,15 +47,25 @@ The committed example contains placeholders.
 docker compose up -d --wait
 ```
 
-Run the three-stage DVC pipeline after the services are healthy:
+Run the five-stage DVC pipeline after the services are healthy:
 
 ```bash
 uv run dvc repro
 ```
 
-It splits `data/raw/dataset.csv`, trains the configured random-forest model, and
-evaluates it. Training and evaluation log to the same MLflow run; metrics are
-written to `metrics/metrics.json` and are visible in the MLflow UI.
+It validates and prepares `data/raw/dataset.csv`, trains the configured
+random-forest model, evaluates it, and applies the acceptance gate. Training
+and evaluation log to the same MLflow run; metrics are written to
+`metrics/metrics.json` and are visible in the MLflow UI.
+
+The Prefect flow runs the same pipeline as separately tracked tasks:
+
+```bash
+uv run python -m mlops_project.flow
+```
+
+Open the Prefect UI at <http://localhost:4200> to inspect flow and task runs.
+See [`docs/hw3.md`](docs/hw3.md) for the orchestration design and setup details.
 
 Register the latest pipeline run and assign its model the `staging` alias
 afterward:
@@ -78,9 +88,10 @@ container ports:
 | Service | Host port | Container port | Purpose |
 | --- | ---: | ---: | --- |
 | MLflow | 5500 | 5000 | Tracking UI and API |
+| Prefect | 4200 | 4200 | Flow and task run UI/API |
 | Silo | 5510 | 9000 | S3-compatible API |
 | Silo | 5511 | 9001 | Silo console |
-| Postgres | 5532 | 5432 | MLflow metadata database |
+| Postgres | 5532 | 5432 | MLflow and Prefect metadata databases |
 
 These host ports are configurable in `.env`. The stack uses the `55xx` port
 block from the course labs, so only one stack using those ports can run on this

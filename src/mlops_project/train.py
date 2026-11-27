@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import configparser
+import hashlib
 import os
 import pickle
 import subprocess
@@ -51,6 +52,26 @@ def _load_train_params() -> dict[str, Any]:
         "max_depth": max_depth,
         "random_state": random_state,
     }
+
+
+def load_training_config() -> tuple[dict[str, Any], dict[str, str]]:
+    params = _load_train_params()
+    params_path = PROJECT_ROOT / "params.yaml"
+    status_result = subprocess.run(
+        ["git", "status", "--porcelain", "--", "params.yaml"],
+        cwd=PROJECT_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    provenance = {
+        "params_yaml_git_status": (
+            "uncommitted" if status_result.stdout.strip() else "committed"
+        ),
+        "params_yaml_git_commit": _git_commit(),
+        "params_yaml_sha256": hashlib.sha256(params_path.read_bytes()).hexdigest(),
+    }
+    return params, provenance
 
 
 def _dataset_metadata() -> tuple[str, str]:
@@ -147,10 +168,18 @@ def _build_model(params: dict[str, Any], problem_type: str) -> Pipeline:
     return Pipeline([("preprocessor", preprocessor), ("model", estimator)])
 
 
-def train() -> str:
+def train(
+    train_params: dict[str, Any] | None = None,
+    config_provenance: dict[str, str] | None = None,
+) -> str:
     load_dotenv(PROJECT_ROOT / ".env")
     settings = load_settings(PROJECT_ROOT)
-    params = _load_train_params()
+    params = train_params if train_params is not None else _load_train_params()
+    provenance = (
+        config_provenance
+        if config_provenance is not None
+        else load_training_config()[1]
+    )
     train_path = PROJECT_ROOT / "data" / "processed" / "train.csv"
     if not train_path.is_file():
         raise FileNotFoundError(f"Training data does not exist: {train_path}")
@@ -178,6 +207,7 @@ def train() -> str:
                 "git_commit": commit,
                 "dvc_md5": md5,
                 "dvc_remote_uri": remote_uri,
+                **provenance,
             }
         )
         mlflow.log_params(params)

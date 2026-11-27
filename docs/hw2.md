@@ -293,5 +293,5 @@ collected under a lawful, privacy-protective, voluntary data-governance
 process when the customer records were originally collected, before this
 dataset snapshot and its train/test split were created. It would also need
 consistent group definitions and enough labeled examples per group for
-meaningful estimates. It cannot be reconstructed reliably after training
+meaningful estimates. It cannot be reconstructed reliably, after training
 from the current data.

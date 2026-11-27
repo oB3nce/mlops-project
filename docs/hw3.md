@@ -116,3 +116,82 @@ user and database names if you changed the `.env` values):
 ```powershell
 docker compose exec postgres psql -U mlflow -d mlflowdb -c "CREATE DATABASE prefectdb;"
 ```
+
+## R4 — Cron deployment
+
+Create the deployment and keep its runner alive with:
+
+```powershell
+uv run python -m mlops_project.flow --serve
+```
+
+This serves deployment `telco-churn-cron` with
+`require_committed_config=true`. `PREFECT_CRON` defaults to `0 9 * * *`
+(daily at 09:00 UTC); change it to the team's operational cadence as needed.
+Keep this process running to execute scheduled runs. For the evidence below,
+I temporarily set the cron to every minute, then restored the daily default.
+
+Scheduled run evidence from Prefect history:
+
+| Deployment | Run name | State | Start time |
+| --- | --- | --- | --- |
+| `telco-churn-cron` | `agate-locust` | Failed | 2026-11-27 13:55:00 UTC (14:55 CET) |
+
+Prefect recorded this as `auto-scheduled` with `created_by=CronSchedule`.
+It started and failed at the committed-config check because I temporarily
+changed `n_estimators` to demonstrate R3; no model training ran. The parameter
+was restored to the committed value afterward.
+
+If the serving process stops, future runs may remain scheduled or stop being
+created, but Prefect will not necessarily create a failed run for the missing
+process. The team operating the deployment must monitor runner health and alert
+when the latest run is overdue; they must restart the serving process.
+
+## R5 — Failure reporting
+
+The flow's `on_failure` hook appends a JSONL record to
+`reports/flow_failures.jsonl`, including the error, task states and tasks not
+started. To fail inside the flow, temporarily point the health check at an
+unused port:
+
+```powershell
+$env:MLFLOW_TRACKING_URI = "http://127.0.0.1:65534"
+uv run python -m mlops_project.flow
+Remove-Item Env:MLFLOW_TRACKING_URI
+```
+
+Prefect recorded run `lilac-grebe` as `Failed`, started at `2026-11-27
+14:16:07 UTC`. `configuration-provenance`, `validate` and `prepare` completed;
+`mlflow-health-check` failed after retries; `train`, `evaluate` and `gate` did
+not start. The log contains this excerpt (the OS error text is shortened):
+
+```json
+{"flow_run_name":"lilac-grebe","state":"Failed","failure":"URLError: connection refused (WinError 10061)","tasks":[{"task":"configuration-provenance","state":"Completed"},{"task":"validate","state":"Completed"},{"task":"prepare","state":"Completed"},{"task":"mlflow-health-check","state":"Failed"}],"not_started":["train","evaluate","gate"]}
+```
+
+The Prefect tasks call the existing stage functions directly, not `dvc repro`,
+so no DVC stages ran. The generated processed files and validation report were
+restored; DVC pointers were unchanged.
+
+## R6 — Quality gate
+
+The flow ends at the gate; `NO-GO` raises an error and fails the flow.
+Registration is a separate command, and it checks both a `GO` verdict and the
+matching run ID before creating a version or changing an alias.
+
+For the refusal demo, I temporarily set `train.n_estimators: 1` and
+`train.max_depth: 1` in `params.yaml`, then ran the manual flow. Run
+`amiable-hyena` failed at the gate (`2026-11-27 14:22:59 UTC`): verdict
+`NO-GO`, accuracy `0.7346` (minimum `0.79`), F1 `0.6222` (minimum `0.78`).
+Candidate run ID: `7b6556361ff143b684235a7b311aee93`. A registration attempt
+with that ID was refused:
+
+```powershell
+uv run python -m mlops_project.register_model --run-id 7b6556361ff143b684235a7b311aee93
+```
+
+It returned `Cannot publish model: gate verdict is 'NO-GO'`. The registry was
+unchanged before/after: versions 1 (`14be682bdffc443d8e9472a7632623a0`) and 2
+(`3c2af3aeb423436eb64482c4ffc70c59`); aliases `staging` → 1 and `champion` →
+2. I restored `params.yaml`, generated data/model files, metrics and reports;
+no DVC pointer or lockfile was changed.

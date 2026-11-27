@@ -25,8 +25,6 @@ from .config import load_settings
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-mlflow.set_tracking_uri("http://localhost:5500")  # Set the MLflow tracking URI to the local MLflow server
-
 def _load_train_params() -> dict[str, Any]:
     params_path = PROJECT_ROOT / "params.yaml"
     with params_path.open(encoding="utf-8") as params_file:
@@ -173,6 +171,9 @@ def train(
     config_provenance: dict[str, str] | None = None,
 ) -> str:
     load_dotenv(PROJECT_ROOT / ".env")
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+    if tracking_uri:
+        mlflow.set_tracking_uri(tracking_uri)
     settings = load_settings(PROJECT_ROOT)
     params = train_params if train_params is not None else _load_train_params()
     provenance = (

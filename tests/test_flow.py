@@ -1,4 +1,8 @@
+import json
 import urllib.error
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from uuid import uuid4
 
 from mlops_project import flow as pipeline
 
@@ -140,3 +144,71 @@ def test_mlflow_health_check_retries_only_transient_errors():
         None,
         _FailedState(urllib.error.HTTPError("url", 404, "not found", None, None)),
     )
+
+
+def test_flow_failure_hook_writes_task_history(monkeypatch, tmp_path):
+    task_runs = [
+        SimpleNamespace(
+            name="configuration-provenance-005",
+            state_name="Completed",
+            start_time=datetime(2026, 11, 27, 13, 0, tzinfo=timezone.utc),
+            created=datetime(2026, 11, 27, 13, 0, tzinfo=timezone.utc),
+        ),
+        SimpleNamespace(
+            name="validate-03a",
+            state_name="Completed",
+            start_time=datetime(2026, 11, 27, 13, 1, tzinfo=timezone.utc),
+            created=datetime(2026, 11, 27, 13, 1, tzinfo=timezone.utc),
+        ),
+        SimpleNamespace(
+            name="prepare-f44",
+            state_name="Completed",
+            start_time=datetime(2026, 11, 27, 13, 2, tzinfo=timezone.utc),
+            created=datetime(2026, 11, 27, 13, 2, tzinfo=timezone.utc),
+        ),
+        SimpleNamespace(
+            name="mlflow-health-check-981",
+            state_name="Failed",
+            start_time=datetime(2026, 11, 27, 13, 3, tzinfo=timezone.utc),
+            created=datetime(2026, 11, 27, 13, 3, tzinfo=timezone.utc),
+        ),
+    ]
+
+    class FakeClient:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read_task_runs(self, **_):
+            return task_runs
+
+    log_path = tmp_path / "flow_failures.jsonl"
+    monkeypatch.setattr(pipeline, "FAILURE_LOG_PATH", log_path)
+    monkeypatch.setattr(pipeline, "get_client", lambda **_: FakeClient())
+
+    pipeline.record_flow_failure(
+        pipeline.training_pipeline,
+        SimpleNamespace(id=uuid4(), name="demo-run", deployment_id=None),
+        SimpleNamespace(name="Failed", message="HTTP Error 404"),
+    )
+
+    record = json.loads(log_path.read_text(encoding="utf-8"))
+    assert record["flow_run_name"] == "demo-run"
+    assert record["state"] == "Failed"
+    assert record["failure"] == "HTTP Error 404"
+    assert [task["task"] for task in record["tasks"]] == [
+        "configuration-provenance",
+        "validate",
+        "prepare",
+        "mlflow-health-check",
+    ]
+    assert [task["state"] for task in record["tasks"]] == [
+        "Completed",
+        "Completed",
+        "Completed",
+        "Failed",
+    ]
+    assert record["not_started"] == ["train", "evaluate", "gate"]
+    assert pipeline.record_flow_failure in pipeline.training_pipeline.on_failure_hooks

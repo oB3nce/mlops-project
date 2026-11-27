@@ -109,11 +109,15 @@ def test_register_model_refuses_non_go_verdict_before_registry_calls(monkeypatch
     )
     client = Mock()
     monkeypatch.setattr(register_model, "MlflowClient", Mock(return_value=client))
+    register = Mock()
+    monkeypatch.setattr(register_model.mlflow, "register_model", register)
 
     with pytest.raises(RuntimeError, match="expected 'GO'"):
         register_model.register_best_model("run-123", "telco-model")
 
     client.get_run.assert_not_called()
+    client.set_registered_model_alias.assert_not_called()
+    register.assert_not_called()
 
 
 def test_register_model_refuses_stale_go_for_different_candidate(monkeypatch, tmp_path):

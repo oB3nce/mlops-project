@@ -32,6 +32,7 @@ data/raw/*
 data/processed/*
 models/*.pkl
 models/*.joblib
+reports/flow_failures.jsonl
 # !data/raw/*.dvc
 # !data/raw/.gitignore
 # data/processed/

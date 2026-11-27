@@ -222,7 +222,7 @@ def run_gate() -> dict[str, Any]:
     _write_report(PROJECT_ROOT / "reports" / "gate.json", report)
     print(json.dumps(report, indent=2, sort_keys=True))
     if report["verdict"] == "NO-GO":
-        raise SystemExit(1)
+        raise RuntimeError("Model rejected by quality gate (NO-GO).")
     return report
 
 

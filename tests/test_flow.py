@@ -1,8 +1,13 @@
 import json
 import urllib.error
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
+
+from prefect import flow
+from prefect.context import TaskRunContext
+from prefect.testing.utilities import prefect_test_harness
 
 from mlops_project import flow as pipeline
 
@@ -144,6 +149,36 @@ def test_mlflow_health_check_retries_only_transient_errors():
         None,
         _FailedState(urllib.error.HTTPError("url", 404, "not found", None, None)),
     )
+
+
+def test_mlflow_health_check_task_run_records_retry_attempts(monkeypatch):
+    attempts = []
+
+    def flaky_urlopen(*args, **kwargs):
+        task_run_context = TaskRunContext.get()
+        assert task_run_context is not None
+        attempts.append(task_run_context.task_run.run_count)
+        if len(attempts) == 1:
+            raise urllib.error.URLError("temporary outage")
+        return nullcontext()
+
+    monkeypatch.delenv("PREFECT_API_URL", raising=False)
+    monkeypatch.setattr(pipeline.urllib.request, "urlopen", flaky_urlopen)
+    monkeypatch.setattr(
+        pipeline.check_mlflow_task,
+        "retry_delay_seconds",
+        [0, 0, 0],
+    )
+
+    @flow
+    def run_health_check():
+        return pipeline.check_mlflow_task(return_state=True)
+
+    with prefect_test_harness():
+        state = run_health_check()
+
+    assert state.is_completed()
+    assert attempts == [1, 2]
 
 
 def test_flow_failure_hook_writes_task_history(monkeypatch, tmp_path):

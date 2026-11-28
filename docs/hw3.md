@@ -165,6 +165,14 @@ Prefect recorded run `lilac-grebe` as `Failed`, started at `2026-11-27
 `mlflow-health-check` failed after retries; `train`, `evaluate` and `gate` did
 not start. The log contains this excerpt (the OS error text is shortened):
 
+```text
+configuration-provenance-219: Completed
+validate-322: Completed
+prepare-b43: Completed
+mlflow-health-check-530: retry 1/3, 2/3, 3/3; Failed (retries exhausted)
+Flow run lilac-grebe: Failed
+```
+
 ```json
 {"flow_run_name":"lilac-grebe","state":"Failed","failure":"URLError: connection refused (WinError 10061)","tasks":[{"task":"configuration-provenance","state":"Completed"},{"task":"validate","state":"Completed"},{"task":"prepare","state":"Completed"},{"task":"mlflow-health-check","state":"Failed"}],"not_started":["train","evaluate","gate"]}
 ```
@@ -195,3 +203,22 @@ unchanged before/after: versions 1 (`14be682bdffc443d8e9472a7632623a0`) and 2
 (`3c2af3aeb423436eb64482c4ffc70c59`); aliases `staging` → 1 and `champion` →
 2. I restored `params.yaml`, generated data/model files, metrics and reports;
 no DVC pointer or lockfile was changed.
+
+## R7 — Run history
+
+Prefect history snapshot (2026-11-28): 14 flow runs — 6 `Failed`, 1
+`Crashed`, 2 `Completed`, 3 `Scheduled`, 1 `Late` and 1 `Pending`. There were
+47 task runs — 40 `Completed`, 6 `Failed` and 1 `Crashed`.
+
+The `mlflow-health-check` task actually retried: runs `lilac-grebe` and
+`muscular-dogfish` each show 4 attempts (initial attempt plus 3 retries).
+Deployment `telco-churn-cron` uses cron `0 9 * * *` (daily at 09:00 UTC).
+
+## What this orchestrator cannot tell you
+
+Prefect records task states, but a successful task does not prove that the
+dataset is representative or the model is useful beyond the metrics and slices
+configured in `params.yaml`. It also does not monitor the `--serve` process.
+If that process stops, a missing scheduled run may produce no failure record.
+Finally, the failure JSONL is on the worker's local disk, so it is unavailable
+if that machine or its workspace is lost.

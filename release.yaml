@@ -1,0 +1,31 @@
+# Rollout plan for replacing the first published model with the second.
+model:
+  candidate: v2
+  replaces: v1
+
+strategy: canary
+
+canary:
+  percent: 10
+
+smoke:
+  min_probability_spread: 0.5
+
+load:
+  expected_rps: 10
+  max_p95_ms: 500
+  max_error_rate: 0.01
+
+promote:
+  when:
+    - At least 1000 canary requests complete with no 5xx errors.
+    - The canary error rate stays below 1% during the observation window.
+    - The p95 latency stays below 500 ms at the expected peak load.
+    - The prediction smoke test meets the configured probability spread.
+
+rollback:
+  when:
+    - The canary returns a sustained 5xx rate above 1%.
+    - The canary health endpoint is not ready or its model identity is unexpected.
+    - The p95 latency exceeds 500 ms at the expected peak load.
+    - The prediction smoke test fails its probability-spread threshold.

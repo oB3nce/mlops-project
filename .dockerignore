@@ -1,0 +1,15 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.py[cod]
+.dvc
+.env
+data
+metrics
+tests
+models/*
+!models/model.pkl
+!models/run_id.txt
+reports/*
+!reports/gate.json

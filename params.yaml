@@ -6,7 +6,7 @@ train:
   model_type: random_forest
   n_estimators: 201
   max_depth: 10
-  random_state: 42
+  random_state: 43
 
 evaluate:
   positive_label: "Yes"

@@ -138,6 +138,17 @@ $env:AWS_SECRET_ACCESS_KEY = "s3_password"
 uv run dvc pull
 ```
 
+If `dvc pull` cannot retrieve the dataset (for example, a fresh Compose Silo
+volume has an empty DVC remote), use the Git-versioned v2 copy instead:
+
+```powershell
+Copy-Item data\raw\Telco-Customer-Churn-v2.csv data\raw\dataset.csv
+```
+
+The v2 file has the same contents and MD5 as the committed
+`data/raw/dataset.csv.dvc` pointer, and the pipeline expects it at
+`data/raw/dataset.csv`.
+
 These are the placeholder credentials from `.env.example`; use the matching
 values from your local `.env` if you changed them. Do not commit real
 credentials. The environment-variable assignments apply only to the current

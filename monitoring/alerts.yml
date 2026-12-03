@@ -1,0 +1,45 @@
+groups:
+  - name: mlops-api
+    rules:
+      - alert: PredictionApiDown
+        expr: up{job="mlops-api"} == 0
+        for: 15s
+        labels:
+          severity: page
+        annotations:
+          summary: Prediction API is unavailable
+          description: Prometheus cannot scrape the API at api:8000.
+  - name: mlops-drift
+    rules:
+      - alert: InputDriftDetected
+        expr: mlops_drift_report_available == 1 and mlops_drift_detected == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Input data drift detected
+          description: The latest PSI report crossed its configured threshold.
+      - alert: DriftReportTooOld
+        expr: mlops_drift_report_available == 1 and time() - mlops_drift_report_timestamp_seconds > 86400
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Drift report is stale
+          description: No drift report has been computed in the last 24 hours.
+      - alert: DriftWindowInsufficient
+        expr: mlops_drift_report_available == 1 and mlops_drift_insufficient == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Drift window has too few samples
+          description: The current window is below the configured minimum sample count.
+      - alert: NoNewPredictionRequests
+        expr: increase(http_requests_total{job="mlops-api",route="/predict",status_code="200"}[1h]) == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: No recent valid prediction requests
+          description: No valid POST /predict requests were observed in the last hour.

@@ -1,0 +1,18 @@
+drift:
+  feature: MonthlyCharges
+  method: PSI
+  threshold: 0.1
+  min_samples: 300
+  bins: 10
+  synthetic_cohort:
+    reference_quantile: 0.75
+    shifted_share: 0.30
+degradation:
+  primary_metric: f1
+  min_drop: 0.01
+actions:
+  drift_and_degradation: rollback
+  drift_only: collect_labels
+  degradation_only: investigate
+  neither: no_action
+  insufficient: collect_more_data

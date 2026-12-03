@@ -137,6 +137,41 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  # ── Prediction API and Prometheus monitoring ──────────────────────────────
+  api:
+    image: mlops-project-api:local
+    environment:
+      MODEL_VERSION: candidate
+      REQUEST_LOG_PATH: /logs/requests.jsonl
+      PREDICTION_LOG_ENABLED: "true"
+      PREDICTION_LOG_PATH: /logs/predictions.jsonl
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./logs:/logs
+      - ./reports:/app/reports
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   s3-data:
+  prometheus-data:

@@ -13,6 +13,7 @@ RUN python -m pip install --no-cache-dir uv==0.12.10 \
 
 COPY models/model.pkl models/run_id.txt ./models/
 COPY reports/gate.json ./reports/gate.json
+COPY model-store ./model-store
 
 ARG MODEL_VERSION=candidate
 ENV MODEL_PATH=/app/models/model.pkl \

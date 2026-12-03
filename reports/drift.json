@@ -1,0 +1,34 @@
+{
+  "generated_at": "2026-12-03T10:42:31.677869+00:00",
+  "generated_at_epoch": 1796294551.677878,
+  "dataset_md5": "0f9de68e012bd3aed5fa7cdc9fc421af",
+  "cohort": "drifted",
+  "reference": "pinned",
+  "feature": "MonthlyCharges",
+  "method": "PSI",
+  "psi": 0.2023239301066545,
+  "threshold": 0.1,
+  "min_samples": 300,
+  "reference_samples": 5634,
+  "current_samples": 800,
+  "invalid_reference_rows": 0,
+  "verdict": "DRIFT",
+  "degradation": {
+    "primary_metric": "f1",
+    "min_drop": 0.01,
+    "reference": {
+      "f1": 0.8007753727753729,
+      "roc_auc": 0.8500206113647895,
+      "samples": 800
+    },
+    "current": {
+      "f1": 0.7896236630351998,
+      "roc_auc": 0.8236979412970142,
+      "samples": 800
+    },
+    "drop": 0.011151709740173099,
+    "degradation": true
+  },
+  "overall_verdict": "DRIFT_AND_DEGRADATION",
+  "action": "rollback"
+}

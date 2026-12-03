@@ -104,12 +104,18 @@ class TestClientTransport:
 
 
 class EndpointTransport:
-    def __init__(self, base_url: str, timeout: float) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout: float,
+        host_header: str | None = None,
+    ) -> None:
         parsed_url = urlparse(base_url)
         if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
             raise ValueError("--url must be an absolute http:// or https:// URL.")
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout
+        self._host_header = host_header
 
     def _request(
         self,
@@ -121,7 +127,10 @@ class EndpointTransport:
         request = urllib.request.Request(
             self._base_url + path,
             data=body,
-            headers={"Content-Type": "application/json"} if body is not None else {},
+            headers={
+                **({"Content-Type": "application/json"} if body is not None else {}),
+                **({"Host": self._host_header} if self._host_header else {}),
+            },
             method=method,
         )
         try:
@@ -315,13 +324,21 @@ def main(argv: list[str] | None = None) -> int:
         "--url",
         help="Deployed service base URL; omit to test the store version in-process.",
     )
+    parser.add_argument(
+        "--host",
+        help="Optional HTTP Host header for Knative/KServe ingress routing.",
+    )
     parser.add_argument("--timeout", type=float, default=5.0)
     args = parser.parse_args(argv)
     if args.timeout <= 0:
         parser.error("--timeout must be greater than zero.")
 
     if args.url is not None:
-        transport: SmokeTransport = EndpointTransport(args.url, args.timeout)
+        transport: SmokeTransport = EndpointTransport(
+            args.url,
+            args.timeout,
+            host_header=args.host,
+        )
         return _print_results(run_smoke_checks(transport, args.version))
 
     model_path, _ = _store_version_paths(args.store_root, args.version)

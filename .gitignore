@@ -27,6 +27,7 @@ dist/
 .dvc/config.local
 
 mlruns/
+logs/
 #Adatok és modellek
 data/raw/*
 data/processed/*

@@ -178,3 +178,105 @@ def test_predict_names_failed_model_input_check(tmp_path: Path):
     failure = response.json()["detail"]["failures"][0]
     assert failure["field"] == "MonthlyCharges"
     assert failure["check"] == "less_than_or_equal_to(500.0)"
+
+
+def test_unknown_paths_share_one_request_counter_series(tmp_path: Path):
+    app = create_app(
+        model_path=tmp_path / "missing-model.pkl",
+        run_id_path=tmp_path / "missing-run-id.txt",
+        gate_path=tmp_path / "missing-gate.json",
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/not-a-route/first").status_code == 404
+        assert client.get("/another-unknown/path").status_code == 404
+        response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "http_request_duration_seconds_bucket" in response.text
+    assert 'le="0.005"' in response.text
+
+    counter_samples = [
+        line
+        for line in response.text.splitlines()
+        if line.startswith("http_requests_total{")
+    ]
+    assert len(counter_samples) == 1
+    assert 'method="GET"' in counter_samples[0]
+    assert 'route="unmatched"' in counter_samples[0]
+    assert 'status_code="404"' in counter_samples[0]
+    assert counter_samples[0].endswith(" 2.0")
+    assert "/not-a-route/first" not in response.text
+    assert "/another-unknown/path" not in response.text
+    assert (
+        'http_request_duration_seconds_count{method="GET",route="unmatched"} 2.0'
+        in response.text
+    )
+
+
+def test_metrics_use_route_template_and_response_status(tmp_path: Path):
+    app = create_app(
+        model_path=tmp_path / "missing-model.pkl",
+        run_id_path=tmp_path / "missing-run-id.txt",
+        gate_path=tmp_path / "missing-gate.json",
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 503
+        response = client.get("/metrics")
+
+    counter_samples = [
+        line
+        for line in response.text.splitlines()
+        if line.startswith("http_requests_total{")
+    ]
+    assert len(counter_samples) == 1
+    assert 'route="/health"' in counter_samples[0]
+    assert 'status_code="503"' in counter_samples[0]
+    assert counter_samples[0].endswith(" 1.0")
+
+
+def test_request_and_prediction_logs_share_id_and_skip_invalid_requests(
+    tmp_path: Path,
+):
+    model_path, run_id_path, gate_path = _write_serving_artifacts(tmp_path)
+    request_log = tmp_path / "logs" / "requests.jsonl"
+    prediction_log = tmp_path / "logs" / "predictions.jsonl"
+    app = create_app(
+        model_path=model_path,
+        run_id_path=run_id_path,
+        gate_path=gate_path,
+        request_log_path=request_log,
+        prediction_log_path=prediction_log,
+    )
+    invalid_payload = _valid_payload()
+    invalid_payload["MonthlyCharges"] = 501.0
+
+    with TestClient(app) as client:
+        valid_response = client.post("/predict", json=_valid_payload())
+        invalid_response = client.post("/predict", json=invalid_payload)
+
+    valid_request_id = valid_response.headers["x-request-id"]
+    invalid_request_id = invalid_response.headers["x-request-id"]
+    assert valid_response.status_code == 200
+    assert invalid_response.status_code == 422
+    assert valid_request_id != invalid_request_id
+
+    request_records = [
+        json.loads(line) for line in request_log.read_text(encoding="utf-8").splitlines()
+    ]
+    prediction_records = [
+        json.loads(line)
+        for line in prediction_log.read_text(encoding="utf-8").splitlines()
+    ]
+    assert [
+        (record["request_id"], record["route"], record["status_code"])
+        for record in request_records
+    ] == [
+        (valid_request_id, "/predict", 200),
+        (invalid_request_id, "/predict", 422),
+    ]
+    assert len(prediction_records) == 1
+    assert prediction_records[0]["request_id"] == valid_request_id
+    assert prediction_records[0]["inputs"]["MonthlyCharges"] == 29.85
+    assert prediction_records[0]["prediction"] == "Yes"

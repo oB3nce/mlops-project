@@ -1,0 +1,27 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: telco-churn
+  annotations:
+    serving.kserve.io/enable-tag-routing: "true"
+spec:
+  predictor:
+    canaryTrafficPercent: 0
+    minReplicas: 1
+    containers:
+      - name: kserve-container
+        image: kind.local/mlops-project-api:hw4
+        imagePullPolicy: IfNotPresent
+        env:
+          - name: MODEL_PATH
+            value: /app/model-store/v2/model.pkl
+        ports:
+          - name: http1
+            containerPort: 8000
+            protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 2

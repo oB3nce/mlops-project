@@ -1,0 +1,9 @@
+service: telco-churn-prediction-api
+endpoint: POST /predict
+window: 30d
+target: 0.999
+indicator:
+  good_requests: 'sum(increase(http_requests_total{job="mlops-api",method="POST",route="/predict",status_code="200"}[30d]))'
+  valid_requests: 'sum(increase(http_requests_total{job="mlops-api",method="POST",route="/predict",status_code!="422"}[30d]))'
+  ratio: good_requests / valid_requests
+http_422_policy: "Excluded: a contract-invalid client request is not an availability failure."

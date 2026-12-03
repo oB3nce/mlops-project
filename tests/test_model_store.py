@@ -51,6 +51,11 @@ def test_publish_copies_model_and_records_gate_provenance(tmp_path: Path):
         "run_id": "candidate-run",
         "gate_verdict": "GO",
         "criteria_version": "1",
+        "gate_report": {
+            "run_id": "candidate-run",
+            "verdict": "GO",
+            "criteria_version": "1",
+        },
     }
 
 

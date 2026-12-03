@@ -35,16 +35,29 @@ Compose stack, MLflow, or a Kubernetes cluster.
 ## R2 — Serving image
 
 `Dockerfile` packages the API with `models/model.pkl`, its `models/run_id.txt`,
-and `reports/gate.json`. The `image` target in `Makefile` checks that the
-recorded verdict is `GO` for the exact run that produced the model before
-calling `docker build`. A missing model, missing verdict, non-GO result, or
-stale verdict stops the target with a reason; the Docker build is not started.
+`reports/gate.json`, and the two published versions. Before `docker build`,
+`make image` prepares the two release versions and verifies a `GO` verdict for
+the exact current model run. An incomplete store or non-GO/stale verdict stops
+the image build with a reason.
 
-Build the image after training and gating:
+From a fresh clone, install the locked dependencies and run the release
+preparation. If `data/raw/dataset.csv` is absent, it restores the file from the
+byte-verified, committed v2 CSV fallback and checks it against the DVC pointer.
+It trains and gates v1 (seed 42) and v2 (seed 43) with a local SQLite MLflow
+store, publishes both versions, and leaves v2 as the current image candidate.
+No Compose stack or cluster is needed:
 
 ```powershell
+uv sync --frozen --all-groups
+make release-models
 make image
 ```
+
+`make image` depends on `release-models`, so it also prepares missing artifacts
+when run by itself. Both targets refuse an incomplete or non-GO release; image
+build only starts after the current model run ID matches the GO gate report.
+The model binaries and provenance are generated under `model-store/` and
+ignored by Git; rerun `make release-models` to reconstruct them from source.
 
 Set the tag or model version when needed:
 
@@ -66,7 +79,9 @@ The file-based model store contains two independently published, gated
 versions. Each version directory contains `model.pkl` and `provenance.json`,
 which records its run ID and gate verdict. `model-publish` refuses a stale
 gate or a non-GO verdict unless `FORCE=1` is explicitly supplied; it will not
-overwrite an existing version.
+overwrite an existing version. Model
+artifacts are intentionally not committed; `make release-models` creates both
+from the pinned dataset and the checked-in pipeline parameters.
 
 | Version | MLflow run ID | Gate | Accuracy | F1 |
 | --- | --- | --- | ---: | ---: |
@@ -78,8 +93,7 @@ unchanged at `prepare.random_state: 42`. The pipeline gate passed all
 acceptance checks. Publish and inspect versions with:
 
 ```powershell
-make model-publish VERSION=v1
-make model-publish VERSION=v2
+make release-models
 make store-list
 make release-check
 ```
@@ -88,7 +102,7 @@ make release-check
 load, promotion, and rollback criteria. `make release-check` succeeds:
 `v1 -> v2 at 10% canary`.
 
-Verification: the final `uv run pytest -v` run passes all 70 tests.
+Verification: `uv run pytest -q` passes 77 tests.
 
 Recorded command output:
 
@@ -132,7 +146,7 @@ contract and behavior checks pass.
 Verification: both `make smoke VERSION=v2` and
 `make smoke-endpoint VERSION=v2 URL=http://127.0.0.1:8765` passed all four
 checks; the latter was run against a locally started Uvicorn service. The
-final suite passes all 70 tests.
+final `uv run pytest -q` suite passes 77 tests.
 
 Recorded in-process output:
 
@@ -154,8 +168,8 @@ versions; the InferenceService selects one with `MODEL_PATH`, so v1 and v2
 use the same image. Knative's local tag resolution was configured for
 `kind.local`, and image pulls are disabled for the locally loaded image.
 
-The manifests are [k8s/inferenceservice.yaml](</E:/Sulis cuccok/MLOps/Házi/mlops-project/k8s/inferenceservice.yaml>)
-and [k8s/inferenceservice-canary.yaml](</E:/Sulis cuccok/MLOps/Házi/mlops-project/k8s/inferenceservice-canary.yaml>).
+The manifests are [k8s/inferenceservice.yaml](../k8s/inferenceservice.yaml)
+and [k8s/inferenceservice-canary.yaml](../k8s/inferenceservice-canary.yaml).
 The second manifest changes the model path to v2 and starts its canary at 0%.
 The make targets below apply these manifests, wait for readiness, smoke-test
 the tagged candidate route before shifting traffic, measure requests from a
@@ -446,26 +460,29 @@ showed v1 at 100% and v2 at 0%, and `make isvc-health` returned v1 with gate
 
 ## HW4 command reference
 
-Run from the repository root. Publish commands are one-time per version; the
-model store refuses overwrites.
+Run from the repository root. Release preparation uses the committed,
+checksum-verified data fallback and creates fresh gated artifacts without
+Docker, Compose, or a cluster.
 
 ### R1–R4: test, build, publish, and smoke
 
 ```powershell
+uv sync --frozen --all-groups
+make release-models
+make store-list
+make release-check
+make image
 uv run pytest tests/test_api.py -v
 uv run pytest tests/test_serving_smoke.py -v
 uv run pytest -v
 $env:MODEL_VERSION = "candidate"
 uv run uvicorn mlops_project.api:app --host 127.0.0.1 --port 8000
-make image
 make image IMAGE=mlops-project-api:hw4 MODEL_VERSION=hw4
-make model-publish VERSION=v1
-make model-publish VERSION=v2
-make store-list
-make release-check
 make smoke VERSION=v1
 make smoke VERSION=v2
 make smoke-endpoint VERSION=v2 URL=http://127.0.0.1:8000
+# After training and a GO gate, publish a new, unused version:
+make model-publish VERSION=v3
 ```
 
 ### R5: deploy, canary, promote, and roll back
@@ -475,7 +492,7 @@ make kserve-image
 make isvc-deploy
 make isvc-status
 make isvc-health
-make isvc-canary
+make isvc-canary VERSION=v2
 make canary-shift
 make split-measure N=1000
 make promote
@@ -483,7 +500,6 @@ make isvc-status
 make isvc-health
 make rollback
 make isvc-status
-make split-measure N=200
 make isvc-health
 ```
 

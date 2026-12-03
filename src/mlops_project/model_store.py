@@ -83,6 +83,7 @@ def publish_version(
         "run_id": run_id,
         "gate_verdict": verdict,
         "criteria_version": gate.get("criteria_version"),
+        "gate_report": gate,
     }
     with tempfile.TemporaryDirectory(prefix=f".{version}-", dir=store_root) as staging:
         staging_path = Path(staging)

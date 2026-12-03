@@ -1,4 +1,4 @@
-.PHONY: image model-publish store-list release-check smoke smoke-endpoint \
+.PHONY: image release-models model-publish store-list release-check smoke smoke-endpoint \
 	kserve-image isvc-deploy isvc-canary canary-shift split-measure rollback \
 	promote isvc-status isvc-health predictions-on api-down api-up request api-logs \
 	predictions-head traffic traffic-drift drift-report drift-sample-size \
@@ -9,11 +9,15 @@ IMAGE ?= mlops-project-api:local
 MODEL_VERSION ?= candidate
 ROLLOUT_IMAGE ?= kind.local/mlops-project-api:hw4
 
-## Build the serving image only after the current model has a matching GO verdict.
-image:
+## Recreate the gated v1/v2 store as needed, then build the serving image.
+image: release-models
 	uv run python -m mlops_project.serving_image
 	docker build --progress=plain -f Dockerfile -t $(IMAGE) \
 		--build-arg MODEL_VERSION="$(MODEL_VERSION)" .
+
+## Reproduce the two GO-gated versions and prepare the current v2 artifacts.
+release-models:
+	uv run python -m mlops_project.release_artifacts
 
 ## Publish the current model to the file-based store, refusing non-GO by default.
 model-publish:

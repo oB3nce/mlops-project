@@ -28,6 +28,8 @@ dist/
 
 mlruns/
 logs/
+# Published model binaries and provenance are reproduced from params.yaml.
+model-store/*/
 #Adatok és modellek
 data/raw/*
 data/processed/*

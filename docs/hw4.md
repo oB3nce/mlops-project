@@ -337,7 +337,7 @@ uv run pytest tests/test_api.py -v
 10 passed
 
 uv run pytest -v
-70 passed
+77 passed
 ```
 
 Live `/metrics` excerpt after the traffic replay:
